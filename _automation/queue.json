@@ -1,4 +1,21 @@
 [
-  {"approved":false,"date":"2027-01-05","page":"safety-tips","text":"Asked for a deposit before you can see a room? Read these safety tips before sending money."},
-  {"approved":false,"date":"2027-01-12","page":"posting-rules","text":"Posting a classified ad in Sri Lanka? Check the Ads SL posting rules before submitting your listing."}
+  {
+    "approved": false,
+    "date": "2027-01-05",
+    "page": "safety-tips",
+    "text": "Looking through Sri Lanka ads for a room in Galle? Take a friend to the viewing and check who can rent you the room before you pay a deposit. What do you check first?",
+    "image": "galle"
+  },
+  {
+    "approved": false,
+    "date": "2027-01-12",
+    "page": "posting-rules",
+    "text": "Posting on Ads SL? Put the town, price and availability in the first two lines. It saves readers a call and helps them compare SL ads nearby."
+  },
+  {
+    "date": "2027-01-19",
+    "approved": false,
+    "page": "blog",
+    "text": "Did you search for 'Lanka add' to find a local listing? Try adding your town and what you need, like 'room for rent in Galle'. Browse the Ads SL guides for more tips."
+  }
 ]
