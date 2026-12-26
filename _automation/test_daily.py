@@ -39,3 +39,26 @@ class Test(unittest.TestCase):
         raw=b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.ads-sl.com/</loc></url></urlset>'
         with patch.object(d,'request',return_value=(raw,{})):
             self.assertEqual(d.urls(d.ROOT+'sitemap.xml'),[d.ROOT])
+
+    def test_photo(self):
+        r=d.queue()[0]
+        body=d.photo(r,d.ROOT+r['page'])
+        with patch.object(d,'build_opener') as opener:
+            response=opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value=b'{}'
+            response.status=200
+            d.request('https://example.com/photos',body,'fake')
+            data=opener.return_value.open.call_args.args[0].data
+            self.assertIn(b'name="source"',data)
+            self.assertIn(b'AI-generated illustration.',data)
+            self.assertIn(b'https://www.ads-sl.com/safety-tips',data)
+            self.assertIn(body[1],data)
+        with self.assertRaises(ValueError): d.photo(dict(r,image='../asset'),d.ROOT)
+
+    def test_fb_only(self):
+        row=dict(d.queue()[0],approved=True,date=str(d.TODAY))
+        env=dict(FB_TOKEN='fake',FB_VERSION='v27.0',FB_PAGE='123')
+        with patch.object(d,'ENV',env),patch.object(d,'queue',return_value=[row]),patch.object(d,'page',return_value=[]),patch.object(d,'reserve',return_value=True),patch.object(d,'request',return_value=(b'{"id":1}',{})) as send:
+            d.post()
+            self.assertEqual(send.call_count,1)
+            self.assertTrue(send.call_args.args[0].endswith('/123/photos'))

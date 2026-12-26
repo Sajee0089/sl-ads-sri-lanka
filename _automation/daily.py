@@ -15,14 +15,31 @@ class Direct(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
 
+def photo(row, link):
+    name=row['image']
+    if not re.fullmatch('[a-z0-9-]{1,48}',name): raise ValueError('invalid asset')
+    path=Path(__file__).with_name(name+'.jpg')
+    if path.is_symlink() or not 1024 < path.stat().st_size < 5000000: raise ValueError('asset size')
+    raw=path.read_bytes()
+    if not raw.startswith(b'\xff\xd8\xff'): raise ValueError('invalid jpeg')
+    caption=row['text']+'\n\n'+link+'\n\nAI-generated illustration.'
+    return (caption,raw)
+
 def request(url, data=None, token=None):
     headers = {'User-Agent':'AdsSL-Audit/1.0'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
-    if data is not None:
+    if isinstance(data,tuple):
+        caption,raw=data
+        boundary=hashlib.sha256(raw).hexdigest()
+        headers['Content-Type']='multipart/form-data; boundary='+boundary
+        data=(f'--{boundary}\r\nContent-Disposition: form-data; name="message"\r\n\r\n{caption}\r\n'
+              f'--{boundary}\r\nContent-Disposition: form-data; name="source"; filename="photo.jpg"\r\n'
+              'Content-Type: image/jpeg\r\n\r\n').encode()+raw+f'\r\n--{boundary}--\r\n'.encode()
+    elif data is not None:
         headers['Content-Type'] = 'application/json'
         data = json.dumps(data).encode()
-    with build_opener(Direct).open(Request(url,data,headers),timeout=9) as r:
+    with build_opener(Direct).open(Request(url,data,headers),timeout=35 if isinstance(data,bytes) else 9) as r:
         raw = r.read(2000001)
         if len(raw)>2000000 or r.status not in (200,201):
             raise ValueError('unexpected response')
@@ -76,6 +93,7 @@ def queue():
         if row['page'] not in ('safety-tips','posting-rules','blog'): raise ValueError('unapproved destination')
         if not re.fullmatch(r"[A-Za-z0-9 ,.!?'-]{10,240}",row['text']) or re.search(r'\d{6}|\w\.\w',row['text']):
             raise ValueError('review copy')
+        if 'image' in row: photo(row, ROOT+row['page'])
         dt.date.fromisoformat(row['date'])
     return rows
 
@@ -128,6 +146,9 @@ def post():
                 if not re.fullmatch(r'v\d+\.\d+',version) or not account.isdigit(): raise ValueError('configuration')
                 endpoint=f'https://graph.facebook.com/{version}/{account}/feed'
                 body={'message':r['text'],'link':link}
+                if 'image' in r:
+                    endpoint=f'https://graph.facebook.com/{version}/{account}/photos'
+                    body=photo(r,link)
                 auth=token
             else:
                 if not re.fullmatch(r'\d+:[\w-]+',token): raise ValueError('configuration')
