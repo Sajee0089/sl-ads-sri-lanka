@@ -1,0 +1,47 @@
+name: Ads SL daily audit and approved posts
+on:
+  push:
+    branches: [main]
+    paths: ['_automation/**', '.github/workflows/ads-sl.yml']
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Send due approved posts to enabled channels
+permissions:
+  contents: read
+concurrency:
+  group: ads-sl-daily
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s _automation
+      - run: python3 _automation/daily.py audit
+  social:
+    needs: audit
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && vars.ADS_SL_LIVE == 'yes'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 _automation/daily.py post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FB_PAGE: ${{ vars.FB_PAGE }}
+          FB_VERSION: ${{ vars.FB_VERSION }}
+          FB_TOKEN: ${{ secrets.FB_TOKEN }}
+          TG_CHANNEL: ${{ vars.TG_CHANNEL }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
