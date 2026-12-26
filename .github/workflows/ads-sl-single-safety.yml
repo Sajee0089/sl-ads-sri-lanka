@@ -1,0 +1,54 @@
+name: Ads SL single safety post
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ads-sl-single-safety.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Publish approved Ads SL safety post 26dec26 once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify Page, send once and read back
+        env:
+          TOKEN: ${{ secrets.FB_TOKEN }}
+          PAGE: ${{ vars.FB_PAGE }}
+          VERSION: ${{ vars.FB_VERSION }}
+        run: |
+          python3 - <<'PY'
+          import os,re,json,sys,time
+          from urllib.request import Request,build_opener,HTTPRedirectHandler
+          from urllib.parse import urlencode
+          from urllib.error import HTTPError
+          class Direct(HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          token=os.environ['TOKEN'].strip()
+          page=os.environ['PAGE']
+          v=os.environ['VERSION']
+          if not token or not page.isdigit() or not re.fullmatch(r'v[0-9]+[.][0-9]+',v): sys.exit('Configuration error')
+          def api(path,data=None):
+              req=Request('https://graph.facebook.com/'+v+'/'+path,data=urlencode(data).encode() if data else None,headers={'Authorization':'Bearer '+token})
+              try:
+                  with build_opener(Direct).open(req,timeout=25) as r: return json.load(r)
+              except HTTPError as e:
+                  print('HTTP', e.code)
+                  try:
+                      err=json.load(e)['error']
+                      for k in ['code','error_subcode']:
+                          if type(err.get(k))==int: print('Meta',k,err[k])
+                  except Exception: pass
+                  sys.exit(1)
+              except Exception: sys.exit('Unconfirmed response')
+          if api('me?fields=id,category').get('id')!=page: sys.exit('Wrong page')
+          msg='Found a room to rent in Sri Lanka? Before you send a deposit, visit the room and check who you’re paying. Read the Ads SL safety guide for more tips on spotting scams and reporting suspicious listings.'
+          print('Sending once',flush=True)
+          pid=api(page+'/feed',dict(message=msg,link='https://www.ads-sl.com/safety-tips',published='true')).get('id','')
+          if not re.fullmatch(r'[0-9]+_[0-9]+',pid): sys.exit('Check Page manually')
+          print('Created',pid,flush=True)
+          time.sleep(3)
+          post=api(pid+'?fields=is_published,permalink_url,message')
+          print('Published',post.get('is_published'),'Matched',msg==post.get('message'))
+          url=post.get('permalink_url','')
+          if re.fullmatch(r'https://(?:www[.])?facebook[.]com/[a-zA-Z0-9_./-]+',url): print('Link',url)
+          PY
