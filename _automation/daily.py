@@ -87,14 +87,16 @@ def urls(url):
     if root.tag.split('}')[-1] not in ('sitemapindex','urlset'): raise ValueError('sitemap')
     return [local(x.text.strip()) for x in root.findall('./*/{*}loc')]
 
-def queue():
-    rows=json.loads(Path(__file__).with_name('queue.json').read_text())
+def queue(series=False):
+    rows=json.loads(Path(__file__).with_name('series.json' if series else 'queue.json').read_text())
     for row in rows:
         if row['page'] not in ('safety-tips','posting-rules','blog'): raise ValueError('unapproved destination')
         if not re.fullmatch(r"[A-Za-z0-9 ,.!?'-]{10,240}",row['text']) or re.search(r'\d{6}|\w\.\w',row['text']):
             raise ValueError('review copy')
         if 'image' in row: photo(row, ROOT+row['page'])
-        dt.date.fromisoformat(row['date'])
+        if series:
+            if row.get('image') not in ('galle','ella','colombo'): raise ValueError('missing photo')
+        else: dt.date.fromisoformat(row['date'])
     return rows
 
 def audit():
@@ -132,10 +134,14 @@ def reserve(key):
     request(base+'refs',{'ref':'refs/'+ref,'sha':ENV['GITHUB_SHA']},ENV['GH_TOKEN'])
     return True
 
-def post():
-    due=sorted((r for r in queue() if r.get('approved') is True and 0 <= (TODAY-dt.date.fromisoformat(r['date'])).days <= 2),key=lambda r:r['date'])
-    for channel in ('FB','TG'):
+def post(series=False):
+    if series:
+        due=weekly()
+    else:
+        due=sorted((r for r in queue() if r.get('approved') is True and 0 <= (TODAY-dt.date.fromisoformat(r['date'])).days <= 2),key=lambda r:r['date'])
+    for channel in (('FB',) if series else ('FB','TG')):
         token=ENV.get(channel+'_TOKEN')
+        if not token and series: raise ValueError('missing token')
         if not token: continue
         for r in due:
             link=ROOT+r['page']
@@ -144,6 +150,10 @@ def post():
             if channel=='FB':
                 version,account=ENV['FB_VERSION'],ENV['FB_PAGE']
                 if not re.fullmatch(r'v\d+\.\d+',version) or not account.isdigit(): raise ValueError('configuration')
+                if series:
+                    if account!='1174442845742316': raise ValueError('wrong destination')
+                    identity=json.loads(request(f'https://graph.facebook.com/{version}/me?fields=id',token=token)[0])
+                    if identity.get('id')!=account: raise ValueError('wrong token')
                 endpoint=f'https://graph.facebook.com/{version}/{account}/feed'
                 body={'message':r['text'],'link':link}
                 if 'image' in r:
@@ -162,8 +172,18 @@ def post():
             print('Delivered',key)
             break
 
+def weekly():
+    rows=queue(series=True)
+    if not ENV.get('FB_PHOTOS_START'): return []
+    days=(TODAY-dt.date.fromisoformat(ENV['FB_PHOTOS_START'])).days
+    week,offset=divmod(days,7)
+    if week>=len(rows):
+        print('::warning::Photo series finished. Add new reviewed photos and captions.')
+    if week<0 or week>=len(rows) or offset>2: return []
+    return [rows[week]]
+
 if __name__=='__main__':
-    try: {'audit':audit,'post':post}[sys.argv[1]]()
+    try: {'audit':audit,'post':post,'weekly':lambda:post(True)}[sys.argv[1]]()
     except Exception as e:
         print('Stopped safely:',type(e).__name__,getattr(e,'code',''), 'Check configuration and any reserved post before retrying.')
         sys.exit(1)

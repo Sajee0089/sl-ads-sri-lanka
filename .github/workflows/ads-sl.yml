@@ -28,7 +28,7 @@ jobs:
       - run: python3 _automation/daily.py audit
   social:
     needs: audit
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && vars.ADS_SL_LIVE == 'yes'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && vars.ADS_SL_LIVE == 'yes' && !vars.FB_PHOTOS_START
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -45,3 +45,21 @@ jobs:
           FB_TOKEN: ${{ secrets.FB_TOKEN }}
           TG_CHANNEL: ${{ vars.TG_CHANNEL }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
+  weekly-photo:
+    needs: audit
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && vars.FB_PHOTOS_START != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 _automation/daily.py weekly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FB_PAGE: ${{ vars.FB_PAGE }}
+          FB_VERSION: ${{ vars.FB_VERSION }}
+          FB_TOKEN: ${{ secrets.FB_TOKEN }}
+          FB_PHOTOS_START: ${{ vars.FB_PHOTOS_START }}
