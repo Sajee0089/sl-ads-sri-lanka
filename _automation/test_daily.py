@@ -67,8 +67,8 @@ class Test(unittest.TestCase):
         rows=d.queue(series=True)
         self.assertEqual(len({r['text'] for r in rows}),12)
         with patch.object(d,'ENV',{}):
-            with patch("builtins.print"): self.assertEqual(d.weekly(),[])
-            for day in [-1,0,2,3,6,7,77,84]:
+            self.assertEqual(d.weekly(),[])
+            for day in [-1,0,2,3,6,7,77]:
                 d.ENV['FB_PHOTOS_START']=str(d.TODAY-d.dt.timedelta(days=day))
                 self.assertEqual(d.weekly(),[rows[day//7]] if day in (0,2,7,77) else [])
 
@@ -82,3 +82,12 @@ class Test(unittest.TestCase):
             self.assertEqual(req.call_args_list[1].args[1][1],d.Path(d.__file__).with_name('galle.jpg').read_bytes())
             env['FB_PAGE']='123'
             with self.assertRaises(ValueError): d.post(True)
+
+    def test_ongoing(self):
+        raw=b'<urlset><url><loc>https://www.ads-sl.com/ad/private-title</loc><lastmod>2027-04-01</lastmod></url></urlset>'
+        end=d.dt.date(2027,4,5)
+        with patch.object(d,'ENV',{'FB_PHOTOS_START':str(end-d.dt.timedelta(weeks=12))}),patch.object(d,'TODAY',end),patch.object(d,'urls',return_value=[d.ROOT+'sitemaps/ads-1.xml']),patch.object(d,'request',return_value=(raw,{})):
+            row=d.weekly()[0]
+            self.assertIn('sitemap: 1.',row['text'])
+            self.assertNotIn('private',str(row))
+            self.assertEqual(d.digest(end+d.dt.timedelta(days=7),13),[])

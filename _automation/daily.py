@@ -103,7 +103,8 @@ def audit():
     maps=urls(ROOT+'sitemap.xml')
     if not maps: raise ValueError('empty sitemap')
     sample={'home':ROOT,'blog hub':ROOT+'blog','safety':ROOT+'safety-tips','posting rules':ROOT+'posting-rules'}
-    lines=['## Ads SL · '+str(TODAY),'Sitemap entries: '+str(len(maps))]
+    preview=digest(TODAY,12)
+    lines=['Digest preview: '+('ready' if preview else 'no recent changes'),'## Ads SL · '+str(TODAY),'Sitemap entries: '+str(len(maps))]
     for k,prefix in [('blog/','blog'),('ad/','ads-'),('district/','district')]:
         parts=[u for u in maps if u.startswith(ROOT+'sitemaps/'+prefix)]
         choices=[u for u in (urls(parts[TODAY.toordinal()%len(parts)]) if parts else maps) if u.startswith(ROOT+k)]
@@ -146,6 +147,7 @@ def post(series=False):
         for r in due:
             link=ROOT+r['page']
             key=channel.lower()+'-'+hashlib.sha256((link+r['text']).encode()).hexdigest()[:20]
+            if series and 'period' in r: key='fb-digest-'+r['period']
             if page(link): raise ValueError('destination')
             if channel=='FB':
                 version,account=ENV['FB_VERSION'],ENV['FB_PAGE']
@@ -172,14 +174,40 @@ def post(series=False):
             print('Delivered',key)
             break
 
+def digest(end,week):
+    # Only count distinct listing URLs. Never use titles, images, dates of
+    # publication or contact information from advertiser submissions.
+    start=end-dt.timedelta(days=7)
+    parts=[u for u in urls(ROOT+'sitemap.xml') if re.fullmatch(r'ads-[1-9][0-9]*[.]xml',u.removeprefix(ROOT+'sitemaps/'))]
+    if not 1<=len(parts)<=30: raise ValueError('unexpected ad sitemap count')
+    changed=set()
+    for u in parts:
+        raw,_=request(local(u))
+        if b'<!DOCTYPE' in raw.upper(): raise ValueError('doctype')
+        tree=ET.fromstring(raw)
+        if tree.tag.split('}')[-1]!='urlset': raise ValueError('ad sitemap')
+        for item in tree.findall('{*}url'):
+            loc=item.findtext('{*}loc','').strip()
+            stamp=item.findtext('{*}lastmod','').strip()
+            if not stamp or not loc.startswith(ROOT+'ad/'): continue
+            if start<=dt.date.fromisoformat(stamp[:10])<end: changed.add(loc)
+    if not changed:
+        print('No dated listing updates this week. Skipping.')
+        return []
+    tips=['Viewing a room? Take a friend and ask about the deposit before paying.',
+          'Selling something? Check your bank balance before handing it over.',
+          'Planning a stay? Confirm the total price and the cancellation terms.']
+    dates=start.strftime('%d %b')+' to '+(end-dt.timedelta(days=1)).strftime('%d %b %Y')
+    text=f'Ads SL weekly update, {dates}. Listings marked as updated in our sitemap: {len(changed)}. '+tips[week%3]
+    return [dict(period=end.isoformat(),page='safety-tips',image=['galle','colombo','ella'][week%3],text=text)]
+
 def weekly():
     rows=queue(series=True)
     if not ENV.get('FB_PHOTOS_START'): return []
     days=(TODAY-dt.date.fromisoformat(ENV['FB_PHOTOS_START'])).days
     week,offset=divmod(days,7)
-    if week>=len(rows):
-        print('::warning::Photo series finished. Add new reviewed photos and captions.')
-    if week<0 or week>=len(rows) or offset>2: return []
+    if week<0 or offset>2: return []
+    if week>=len(rows): return digest(TODAY-dt.timedelta(days=offset),week)
     return [rows[week]]
 
 if __name__=='__main__':
