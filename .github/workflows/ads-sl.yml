@@ -1,5 +1,8 @@
 name: Ads SL daily audit and approved posts
 on:
+  push:
+    branches: [main]
+    paths: ['_automation/**', '.github/workflows/ads-sl.yml']
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
