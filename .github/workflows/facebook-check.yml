@@ -1,0 +1,40 @@
+name: Facebook connection check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/facebook-check.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify Page identity without posting
+        env:
+          TOKEN: ${{ secrets.FB_TOKEN }}
+          PAGE: ${{ vars.FB_PAGE }}
+          VERSION: ${{ vars.FB_VERSION }}
+        run: |
+          python3 - <<'PY'
+          from urllib.request import build_opener, HTTPRedirectHandler, Request
+          import os, json, re, sys
+          class Direct(HTTPRedirectHandler):
+              def redirect_request(self,*args): return None
+          token=os.environ['TOKEN'].strip()
+          if not token: sys.exit('FB_TOKEN missing')
+          v=os.environ['VERSION'] or 'v27.0'
+          if not re.fullmatch(r'v[0-9]+[.][0-9]+',v): sys.exit('Invalid FB_VERSION')
+          try:
+              req=Request('https://graph.facebook.com/'+v+'/me?fields=id,category',headers={'Authorization':'Bearer '+token})
+              with build_opener(Direct).open(req,timeout=15) as res:
+                  page=json.load(res)
+          except Exception as error:
+              sys.exit('Page check failed. HTTP status '+str(getattr(error,'code','unavailable')))
+          if not page.get('category') or not page.get('id'): sys.exit('Page identity unconfirmed')
+          print('Facebook returned a Page identity')
+          if not os.environ['PAGE']: sys.exit('Set FB_PAGE')
+          if page['id']!=os.environ['PAGE']: sys.exit('FB_PAGE mismatch')
+          if not os.environ['VERSION']: sys.exit('Set FB_VERSION')
+          print('Page ID matches. Publishing and expiry untested.')
+          PY
