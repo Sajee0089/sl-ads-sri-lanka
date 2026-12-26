@@ -137,7 +137,7 @@ def reserve(key):
 
 def post(series=False):
     if series:
-        due=weekly()
+        due=daily_photo()
     else:
         due=sorted((r for r in queue() if r.get('approved') is True and 0 <= (TODAY-dt.date.fromisoformat(r['date'])).days <= 2),key=lambda r:r['date'])
     for channel in (('FB',) if series else ('FB','TG')):
@@ -147,7 +147,7 @@ def post(series=False):
         for r in due:
             link=ROOT+r['page']
             key=channel.lower()+'-'+hashlib.sha256((link+r['text']).encode()).hexdigest()[:20]
-            if series and 'period' in r: key='fb-digest-'+r['period']
+            if series: key='fb-photo-'+TODAY.isoformat()
             if page(link): raise ValueError('destination')
             if channel=='FB':
                 version,account=ENV['FB_VERSION'],ENV['FB_PAGE']
@@ -201,17 +201,20 @@ def digest(end,week):
     text=f'Ads SL weekly update, {dates}. Listings marked as updated in our sitemap: {len(changed)}. '+tips[week%3]
     return [dict(period=end.isoformat(),page='safety-tips',image=['galle','colombo','ella'][week%3],text=text)]
 
-def weekly():
+def daily_photo():
+    start=ENV.get('FB_PHOTOS_START','').strip()
+    if not start or start.lower()=='off': return []
+    days=(TODAY-dt.date.fromisoformat(start)).days
+    if days<0: return []
     rows=queue(series=True)
-    if not ENV.get('FB_PHOTOS_START'): return []
-    days=(TODAY-dt.date.fromisoformat(ENV['FB_PHOTOS_START'])).days
-    week,offset=divmod(days,7)
-    if week<0 or offset>2: return []
-    if week>=len(rows): return digest(TODAY-dt.timedelta(days=offset),week)
-    return [rows[week]]
+    row=rows[days%len(rows)]
+    if days>=len(rows) and days%7==0:
+        report=digest(TODAY,days)
+        if report: return report
+    return [row]
 
 if __name__=='__main__':
-    try: {'audit':audit,'post':post,'weekly':lambda:post(True)}[sys.argv[1]]()
+    try: {'audit':audit,'post':post,'daily-photo':lambda:post(True)}[sys.argv[1]]()
     except Exception as e:
         print('Stopped safely:',type(e).__name__,getattr(e,'code',''), 'Check configuration and any reserved post before retrying.')
         sys.exit(1)
