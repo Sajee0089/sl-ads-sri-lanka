@@ -62,3 +62,23 @@ class Test(unittest.TestCase):
             d.post()
             self.assertEqual(send.call_count,1)
             self.assertTrue(send.call_args.args[0].endswith('/123/photos'))
+
+    def test_weekly_window(self):
+        rows=d.queue(series=True)
+        self.assertEqual(len({r['text'] for r in rows}),12)
+        with patch.object(d,'ENV',{}):
+            with patch("builtins.print"): self.assertEqual(d.weekly(),[])
+            for day in [-1,0,2,3,6,7,77,84]:
+                d.ENV['FB_PHOTOS_START']=str(d.TODAY-d.dt.timedelta(days=day))
+                self.assertEqual(d.weekly(),[rows[day//7]] if day in (0,2,7,77) else [])
+
+    def test_photo_schedule(self):
+        env=dict(FB_TOKEN='fake',FB_VERSION='v27.0',FB_PAGE='1174442845742316',FB_PHOTOS_START=str(d.TODAY),TG_TOKEN='123:abc')
+        with patch.object(d,'ENV',env),patch.object(d,'page',return_value=[]),patch.object(d,'reserve',side_effect=[True,False]),patch.object(d,'request',return_value=(b'{"id":"1174442845742316"}',{})) as req:
+            d.post(True)
+            d.post(True)
+            self.assertEqual(req.call_count,3)
+            self.assertTrue(req.call_args_list[1].args[0].endswith('/photos'))
+            self.assertEqual(req.call_args_list[1].args[1][1],d.Path(d.__file__).with_name('galle.jpg').read_bytes())
+            env['FB_PAGE']='123'
+            with self.assertRaises(ValueError): d.post(True)
