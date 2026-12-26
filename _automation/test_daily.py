@@ -63,14 +63,16 @@ class Test(unittest.TestCase):
             self.assertEqual(send.call_count,1)
             self.assertTrue(send.call_args.args[0].endswith('/123/photos'))
 
-    def test_weekly_window(self):
+    def test_daily_window(self):
         rows=d.queue(series=True)
-        self.assertEqual(len({r['text'] for r in rows}),12)
-        with patch.object(d,'ENV',{}):
-            self.assertEqual(d.weekly(),[])
-            for day in [-1,0,2,3,6,7,77]:
+        self.assertEqual(len({r['text'] for r in rows}),30)
+        with patch.object(d,'ENV',{}),patch.object(d,'digest',return_value=[]):
+            self.assertEqual(d.daily_photo(),[])
+            d.ENV['FB_PHOTOS_START']='off'
+            self.assertEqual(d.daily_photo(),[])
+            for day in range(-1,91):
                 d.ENV['FB_PHOTOS_START']=str(d.TODAY-d.dt.timedelta(days=day))
-                self.assertEqual(d.weekly(),[rows[day//7]] if day in (0,2,7,77) else [])
+                self.assertEqual(d.daily_photo(),[rows[day%30]] if day>=0 else [])
 
     def test_photo_schedule(self):
         env=dict(FB_TOKEN='fake',FB_VERSION='v27.0',FB_PAGE='1174442845742316',FB_PHOTOS_START=str(d.TODAY),TG_TOKEN='123:abc')
@@ -78,6 +80,7 @@ class Test(unittest.TestCase):
             d.post(True)
             d.post(True)
             self.assertEqual(req.call_count,3)
+            self.assertEqual(d.reserve.call_args.args[0],'fb-photo-'+d.TODAY.isoformat())
             self.assertTrue(req.call_args_list[1].args[0].endswith('/photos'))
             self.assertEqual(req.call_args_list[1].args[1][1],d.Path(d.__file__).with_name('galle.jpg').read_bytes())
             env['FB_PAGE']='123'
@@ -87,7 +90,7 @@ class Test(unittest.TestCase):
         raw=b'<urlset><url><loc>https://www.ads-sl.com/ad/private-title</loc><lastmod>2027-04-01</lastmod></url></urlset>'
         end=d.dt.date(2027,4,5)
         with patch.object(d,'ENV',{'FB_PHOTOS_START':str(end-d.dt.timedelta(weeks=12))}),patch.object(d,'TODAY',end),patch.object(d,'urls',return_value=[d.ROOT+'sitemaps/ads-1.xml']),patch.object(d,'request',return_value=(raw,{})):
-            row=d.weekly()[0]
+            row=d.daily_photo()[0]
             self.assertIn('sitemap: 1.',row['text'])
             self.assertNotIn('private',str(row))
             self.assertEqual(d.digest(end+d.dt.timedelta(days=7),13),[])
