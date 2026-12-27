@@ -22,6 +22,7 @@ def photo(row, link):
     if path.is_symlink() or not 1024 < path.stat().st_size < 5000000: raise ValueError('asset size')
     raw=path.read_bytes()
     if not raw.startswith(b'\xff\xd8\xff'): raise ValueError('invalid jpeg')
+    if ENV.get('FB_PHOTO_MODE')=='daily' and ENV.get('FB_SKIP_LINK')=='yes': link=''
     caption=row['text']+'\n\n'+link+'\n\nAI-generated illustration.'
     return (caption,raw)
 
@@ -78,6 +79,10 @@ def page(url):
     if re.search(r'\b(noindex|none)\b',head.robots+' '+','.join(h.get_all('X-Robots-Tag',[])),re.I): problems.append('robots')
     if not head.title.strip(): problems.append('title')
     if not head.desc.strip(): problems.append('description')
+    if ENV.get('FB_PHOTO_MODE')=='daily' and url in {ROOT+p for p in ('blog','posting-rules','safety-tips')} and problems and set(problems)<= {'canonical','description'}:
+        print('::warning::Destination metadata issues: '+', '.join(problems)+'. Photo will omit the link.')
+        ENV['FB_SKIP_LINK']='yes'
+        return []
     return problems
 
 def urls(url):
