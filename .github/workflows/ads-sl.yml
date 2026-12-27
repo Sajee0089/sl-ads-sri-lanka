@@ -19,7 +19,7 @@ concurrency:
   group: ads-sl-daily
   cancel-in-progress: false
 jobs:
-  audit:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -27,6 +27,25 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s _automation
+      - name: Validate today's approved Facebook destination without publishing
+        env:
+          FB_PHOTOS_START: ${{ vars.FB_PHOTOS_START || '2026-12-27' }}
+        run: |
+          PYTHONPATH=_automation python3 - <<'PY'
+          import daily as d
+          if d.ENV['FB_PHOTOS_START'] not in ('legacy','off'):
+              for row in d.daily_photo():
+                  issues = d.page(d.ROOT + row['page'])
+                  if issues: raise SystemExit(str(issues))
+          PY
+  audit:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: python3 _automation/daily.py audit
   social:
     needs: audit
@@ -48,7 +67,7 @@ jobs:
           TG_CHANNEL: ${{ vars.TG_CHANNEL }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
   daily-photo:
-    needs: audit
+    needs: tests
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish) && vars.FB_PHOTOS_START != 'off' && vars.FB_PHOTOS_START != 'legacy'
     permissions:
       contents: write
@@ -75,9 +94,9 @@ jobs:
           FB_TOKEN: ${{ secrets.FB_TOKEN }}
           FB_PHOTOS_START: ${{ vars.FB_PHOTOS_START || '2026-12-27' }}
   report-failure:
-    needs: [audit, daily-photo]
+    needs: [tests, audit, daily-photo]
     if: failure()
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - run: echo "::error::Audit or photo delivery failed. Check the failed step and Facebook Page before retrying a reserved date."
+      - run: echo "::error::Check which job failed. The site audit is independent of photo delivery. Check the failed step and Facebook Page before retrying a reserved date."
