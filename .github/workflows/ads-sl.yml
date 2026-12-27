@@ -29,6 +29,7 @@ jobs:
       - run: python3 -m unittest discover -s _automation
       - name: Validate today's approved Facebook destination without publishing
         env:
+          FB_PHOTO_MODE: daily
           FB_PHOTOS_START: ${{ vars.FB_PHOTOS_START || '2026-12-27' }}
         run: |
           PYTHONPATH=_automation python3 - <<'PY'
@@ -92,6 +93,7 @@ jobs:
           FB_PAGE: ${{ vars.FB_PAGE }}
           FB_VERSION: ${{ vars.FB_VERSION }}
           FB_TOKEN: ${{ secrets.FB_TOKEN }}
+          FB_PHOTO_MODE: daily
           FB_PHOTOS_START: ${{ vars.FB_PHOTOS_START || '2026-12-27' }}
   report-failure:
     needs: [tests, audit, daily-photo]
